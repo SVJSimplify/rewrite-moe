@@ -1,0 +1,54 @@
+name: Publish Kaggle dataset
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "project/**"
+      - "dataset-metadata.json"
+      - ".github/workflows/publish-kaggle.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Kaggle source
+        run: |
+          test -f project/VERSION
+          test -f project/src/benchmark.py
+          test -f dataset-metadata.json
+          echo "Publishing REWRITE-MoE $(cat project/VERSION)"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Kaggle CLI
+        run: python -m pip install --upgrade kaggle
+
+      - name: Configure Kaggle credentials
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          test -n "$KAGGLE_USERNAME"
+          test -n "$KAGGLE_KEY"
+          mkdir -p ~/.kaggle
+          printf '{"username":"%s","key":"%s"}' "$KAGGLE_USERNAME" "$KAGGLE_KEY" > ~/.kaggle/kaggle.json
+          chmod 600 ~/.kaggle/kaggle.json
+
+      - name: Publish a new Kaggle dataset version
+        run: |
+          VERSION="$(cat project/VERSION)"
+          kaggle datasets version \
+            -p . \
+            -m "REWRITE-MoE v${VERSION} | GitHub ${GITHUB_SHA::7}" \
+            --dir-mode zip
