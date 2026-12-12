@@ -93,20 +93,72 @@ def buffer_loss_from_snapshot(model, snapshot, buffer, device):
     return value
 
 
-def train_task(model, loader, optimizer, device, method, buffer, cfg, ewc=None):
-    """Train one task; guarded methods use replay-budget backtracking per epoch."""
+@torch.no_grad()
+def probe_accuracy(model, probe, device):
+    """Accuracy on a fixed probe (x, y) of the current task; None when no probe."""
+    if probe is None:
+        return None
+    was_training = model.training
+    model.eval()
+    x, y = probe
+    acc = (model(x.to(device))[0].argmax(1) == y.to(device)).float().mean().item()
+    model.train(was_training)
+    return acc
+
+
+def train_task(model, loader, optimizer, device, method, buffer, cfg, ewc=None, task_probe=None):
+    """Train one task; guarded methods use replay-budget backtracking per epoch.
+
+    task_probe is an optional fixed (x, y) sample of the current task. When given,
+    guarded epochs record current-task accuracy of the unguarded candidate and of
+    the state the guard finally kept, which localizes guard-induced underfitting.
+    """
     history = {"accepted_epochs": 0, "rolled_back_epochs": 0,
                "buffer_loss_before": None, "buffer_loss_after": None,
                "candidate_buffer_loss": None, "accepted_scales": [],
-               "guard_reasons": [], "mean_train_loss": 0.0}
+               "guard_reasons": [], "mean_train_loss": 0.0,
+               "epoch_buffer_loss_before": [], "epoch_candidate_buffer_loss": [],
+               "epoch_final_buffer_loss": [], "epoch_candidate_task_accuracy": [],
+               "epoch_kept_task_accuracy": []}
     losses = []
-    for _epoch in range(cfg["epochs"]):
-        guarded = method in {"rewrite_moe", "moe_guard"} and len(buffer) > 0
-        before_loss = buffer_loss(model, buffer, device) if guarded else None
+    interval = cfg.get("guard_interval_steps")  # None: one transaction per epoch (v0.3 behaviour)
+    guarded = method in {"rewrite_moe", "moe_guard"} and len(buffer) > 0
+    state = {}
+
+    def open_transaction():
         if guarded:
-            model_snapshot = copy.deepcopy(model.state_dict())
-            opt_snapshot = copy.deepcopy(optimizer.state_dict())
+            state["before_loss"] = buffer_loss(model, buffer, device)
+            state["model"] = copy.deepcopy(model.state_dict())
+            state["optimizer"] = copy.deepcopy(optimizer.state_dict())
         model.train()
+
+    def close_transaction():
+        before_loss, model_snapshot, opt_snapshot = state["before_loss"], state["model"], state["optimizer"]
+        candidate_task_accuracy = probe_accuracy(model, task_probe, device)
+        result = backtracking_guard(
+            model, model_snapshot, optimizer, opt_snapshot, buffer, device,
+            tolerance=cfg["rewrite_tolerance"],
+            max_steps=cfg.get("rewrite_backtracking_steps", 8),
+            min_scale=cfg.get("rewrite_min_step_scale", 1.0 / 256.0),
+        )
+        history["buffer_loss_before"] = before_loss
+        history["buffer_loss_after"] = result["final_buffer_loss"]
+        history["candidate_buffer_loss"] = result["candidate_buffer_loss"]
+        history["accepted_scales"].append(result["accepted_scale"])
+        history["epoch_buffer_loss_before"].append(before_loss)
+        history["epoch_candidate_buffer_loss"].append(result["candidate_buffer_loss"])
+        history["epoch_final_buffer_loss"].append(result["final_buffer_loss"])
+        history["epoch_candidate_task_accuracy"].append(candidate_task_accuracy)
+        history["epoch_kept_task_accuracy"].append(probe_accuracy(model, task_probe, device))
+        history["guard_reasons"].append(result["guard_reason"])
+        if result["accepted"]:
+            history["accepted_epochs"] += 1
+        else:
+            history["rolled_back_epochs"] += 1
+
+    for _epoch in range(cfg["epochs"]):
+        open_transaction()
+        steps_in_transaction = 0
         for x, y in loader:
             x, y = x.to(device), y.to(device)
             optimizer.zero_grad(set_to_none=True)
@@ -132,22 +184,13 @@ def train_task(model, loader, optimizer, device, method, buffer, cfg, ewc=None):
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg["grad_clip"])
             optimizer.step()
             losses.append(float(loss.detach().item()))
-        if guarded:
-            result = backtracking_guard(
-                model, model_snapshot, optimizer, opt_snapshot, buffer, device,
-                tolerance=cfg["rewrite_tolerance"],
-                max_steps=cfg.get("rewrite_backtracking_steps", 8),
-                min_scale=cfg.get("rewrite_min_step_scale", 1.0 / 256.0),
-            )
-            history["buffer_loss_before"] = before_loss
-            history["buffer_loss_after"] = result["final_buffer_loss"]
-            history["candidate_buffer_loss"] = result["candidate_buffer_loss"]
-            history["accepted_scales"].append(result["accepted_scale"])
-            history["guard_reasons"].append(result["guard_reason"])
-            if result["accepted"]:
-                history["accepted_epochs"] += 1
-            else:
-                history["rolled_back_epochs"] += 1
+            steps_in_transaction += 1
+            if guarded and interval and steps_in_transaction >= int(interval):
+                close_transaction()
+                open_transaction()
+                steps_in_transaction = 0
+        if guarded and steps_in_transaction > 0:
+            close_transaction()
     history["mean_train_loss"] = sum(losses) / max(1, len(losses))
     return history
 

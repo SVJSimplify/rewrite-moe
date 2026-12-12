@@ -30,6 +30,32 @@ def seed_everything(seed, deterministic=True, cpu_threads=2):
     except Exception: pass
 
 
+def resolve_data_root(requested):
+    """Return a writable dataset directory.
+
+    Kaggle mounts /kaggle/input read-only, so a relative "data" path inside an
+    unzipped input dataset cannot receive torchvision downloads. Prefer the
+    requested path when it is writable; otherwise fall back to
+    /kaggle/working/data on Kaggle, or ~/.cache/rewrite-moe/data elsewhere.
+    """
+    requested = os.path.abspath(os.path.expanduser(requested))
+    def writable(path):
+        probe = path
+        while not os.path.exists(probe):
+            parent = os.path.dirname(probe)
+            if parent == probe:
+                return False
+            probe = parent
+        return os.access(probe, os.W_OK)
+    if writable(requested) and not requested.startswith("/kaggle/input"):
+        os.makedirs(requested, exist_ok=True)
+        return requested
+    fallback = "/kaggle/working/data" if os.path.isdir("/kaggle/working") else os.path.expanduser("~/.cache/rewrite-moe/data")
+    os.makedirs(fallback, exist_ok=True)
+    print(f"Data root {requested} is not writable; using {fallback}", flush=True)
+    return fallback
+
+
 def load_tasks(dataset, data_root, cfg, seed):
     task_seed = int(cfg.get("task_order_seed", 17))
     if dataset == "synthetic": return build_synthetic_split_mnist(seed=task_seed)
@@ -123,8 +149,11 @@ def run_one(method, seed, cfg, data_root, out_dir, device, dataset="split_mnist"
         task = tasks[task_idx]
         loader = make_loader(task.train, cfg["batch_size"], True, seed + 100*task_idx, workers=cfg.get("workers", 2))
         start = time.time()
+        probe_n = min(512, len(task.train))
+        probe_items = [task.train[i] for i in range(probe_n)]
+        task_probe = (torch.stack([it[0] for it in probe_items]), torch.as_tensor([int(it[1]) for it in probe_items]))
         if method != "frozen" or task_idx == 0:
-            train_info = train_task(model, loader, optimizer, device, method, buffer, cfg, ewc=ewc)
+            train_info = train_task(model, loader, optimizer, device, method, buffer, cfg, ewc=ewc, task_probe=task_probe)
         else:
             train_info = {"accepted_epochs":0,"rolled_back_epochs":0,"buffer_loss_before":None,"buffer_loss_after":None,"candidate_buffer_loss":None,"accepted_scales":[],"guard_reasons":[],"mean_train_loss":None}
         training_elapsed = time.time() - start
@@ -183,6 +212,11 @@ def run_one(method, seed, cfg, data_root, out_dir, device, dataset="split_mnist"
                "candidate_buffer_loss":train_info.get("candidate_buffer_loss"),
                "accepted_scales":json.dumps(train_info.get("accepted_scales", [])),
                "guard_reasons":json.dumps(train_info.get("guard_reasons", [])),
+               "epoch_buffer_loss_before":json.dumps(train_info.get("epoch_buffer_loss_before", [])),
+               "epoch_candidate_buffer_loss":json.dumps(train_info.get("epoch_candidate_buffer_loss", [])),
+               "epoch_final_buffer_loss":json.dumps(train_info.get("epoch_final_buffer_loss", [])),
+               "epoch_candidate_task_accuracy":json.dumps(train_info.get("epoch_candidate_task_accuracy", [])),
+               "epoch_kept_task_accuracy":json.dumps(train_info.get("epoch_kept_task_accuracy", [])),
                "expert_route_counts":json.dumps(expert_counts),"expert_capacity":json.dumps(model.capacity() if hasattr(model,"capacity") else None),
                "prebuffer_train_accuracy":prebuffer_train_diag["accuracy"],
                "prebuffer_train_loss":prebuffer_train_diag["loss"],
@@ -234,12 +268,13 @@ def main():
     p.add_argument("--config",default="configs/split_mnist.json")
     p.add_argument("--methods",default="finetune,replay,ewc,moe,moe_replay,moe_guard,moe_allocate,derpp,rewrite_moe")
     p.add_argument("--seeds",default="17,23,41")
-    p.add_argument("--data-root",default="data")
+    p.add_argument("--data-root",default="/kaggle/working/data" if os.path.isdir("/kaggle/working") else "data")
     p.add_argument("--out-dir",default="results/run")
     p.add_argument("--device",default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--dataset",choices=["split_mnist","split_fashion_mnist","permuted_mnist","split_cifar100","synthetic"],default="split_mnist")
     p.add_argument("--resume",action="store_true",help="Resume each method/seed from its latest completed task checkpoint")
     args=p.parse_args()
+    args.data_root=resolve_data_root(args.data_root)
     with open(args.config) as f: cfg=json.load(f)
     methods=[m.strip() for m in args.methods.split(",") if m.strip()]
     seeds=[int(x) for x in args.seeds.split(",")]
