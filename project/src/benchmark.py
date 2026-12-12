@@ -108,6 +108,23 @@ def diagnose_task(model, loader, device, num_classes):
     }
 
 
+def fresh_process_error(model, ckpt, probe_x, out_dir, device):
+    """Reload the checkpoint in a separate Python process and compare logits on CPU."""
+    import sys
+    probe_path = os.path.join(out_dir, "_restart_probe.pt")
+    logits_path = os.path.join(out_dir, "_restart_logits.pt")
+    torch.save(probe_x.cpu(), probe_path)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    subprocess.run([sys.executable, "-m", "src.verify_restart", ckpt, probe_path, logits_path], check=True, cwd=root)
+    reloaded = torch.load(logits_path, map_location="cpu")
+    model.eval()
+    with torch.no_grad():
+        original = model(probe_x.to(device))[0].cpu()
+    for path in (probe_path, logits_path):
+        os.remove(path)
+    return (original - reloaded).abs().max().item()
+
+
 def run_one(method, seed, cfg, data_root, out_dir, device, dataset="split_mnist", resume=False):
     seed_everything(seed, cfg.get("deterministic", True), cfg.get("cpu_threads", 2))
     tasks, _ = load_tasks(dataset, data_root, cfg, seed)
@@ -257,6 +274,10 @@ def run_one(method, seed, cfg, data_root, out_dir, device, dataset="split_mnist"
                                             "cuda":torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None}
         atomic_torch_save(checkpoint_payload, ckpt)
         row["checkpoint_bytes"] = os.path.getsize(ckpt)
+        row["optimizer_state_bytes"] = sum(v.numel()*v.element_size() for st in optimizer.state.values() for v in st.values() if torch.is_tensor(v))
+        row["fresh_process_max_logit_error"] = None
+        if task_idx == len(tasks) - 1:
+            row["fresh_process_max_logit_error"] = fresh_process_error(model, ckpt, probe_x, out_dir, device)
         rows.append(row)
         atomic_torch_save({"next_task":task_idx+1,"acc_matrix":acc_matrix,"rows":rows,"checkpoint_path":ckpt}, progress_path)
         print(f"task={task_idx+1}/{len(tasks)} acc={row['task_accuracy']:.4f} avg={row['average_accuracy']:.4f} forget={row['forgetting']:.4f} restart_err={row['restart_max_logit_error']:.2e}", flush=True)

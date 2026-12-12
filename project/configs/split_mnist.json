@@ -26,5 +26,6 @@
   "eval_workers": 0,
   "cpu_threads": 2,
   "rewrite_backtracking_steps": 8,
-  "rewrite_min_step_scale": 0.00390625
+  "rewrite_min_step_scale": 0.00390625,
+  "guard_interval_steps": 10
 }
