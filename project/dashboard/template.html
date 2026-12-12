@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REWRITE-MoE Research Observatory</title>
+<meta name="claude:search" content="An interactive research dashboard for REWRITE-MoE, a continual-learning Mixture of Experts with a fixed pool of update slots. Readers step through Split-MNIST training stages, compare accuracy matrices, slot allocation, guard decisions and checkpoint reload checks across five seeds. Dark charcoal scientific instrument look with cyan accents, like an ML experiment tracker or lab report.">
+<style>
+:root{--bg:#0b0d10;--panel:#12151a;--panel2:#171b21;--line:#232830;--grid:#1c2027;--fg:#eef1f5;--muted:#8a93a2;--dim:#5c6472;--cyan:#22d3ee;--teal:#14b8a6;--amber:#f5b84a;--red:#f06470;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 var(--sans);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px;background-attachment:fixed}
+a{color:var(--cyan);text-decoration:none}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:2px;overflow-x:auto;padding:10px 28px;background:rgba(11,13,16,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav .brand{font:600 13px var(--mono);letter-spacing:.08em;margin-right:18px;white-space:nowrap;color:var(--fg)}
+nav a{color:var(--muted);font-size:12.5px;padding:4px 10px;border-radius:4px;white-space:nowrap}
+nav a:hover{color:var(--fg);background:var(--panel2)}
+main{max-width:1240px;margin:0 auto;padding:0 28px 80px}
+section{padding:56px 0 8px;border-bottom:1px solid var(--line)}
+.eyebrow{font:500 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px}
+h1{font-size:40px;line-height:1.1;margin:0 0 14px;font-weight:650;letter-spacing:-.02em}
+h2{font-size:22px;margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
+.lede{color:var(--muted);max-width:760px;margin:0 0 22px}
+.q{font-size:19px;line-height:1.5;max-width:900px;border-left:2px solid var(--cyan);padding:4px 0 4px 18px;margin:18px 0 30px}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}h1{font-size:30px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.card h3{margin:0 0 10px;font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.stat{font:600 30px var(--mono);letter-spacing:-.02em}.stat small{font-size:14px;color:var(--muted);font-weight:400}
+.sub{color:var(--muted);font-size:12.5px}
+.pill{display:inline-block;font:500 11px var(--mono);padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.pill.ok{color:var(--teal);border-color:rgba(20,184,166,.4)}.pill.warn{color:var(--amber);border-color:rgba(245,184,74,.4)}.pill.bad{color:var(--red);border-color:rgba(240,100,112,.4)}.pill.plan{color:var(--dim)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}th{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}td.num{font-family:var(--mono);text-align:right}th.num{text-align:right}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 16px}
+select,button,input[type=range]{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:13px var(--sans)}
+button{cursor:pointer}button.on{border-color:var(--cyan);color:var(--cyan)}
+input[type=range]{padding:0;accent-color:var(--cyan);width:260px}
+label{color:var(--muted);font-size:12.5px}
+svg text{font-family:var(--sans)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+ul.issues{margin:0;padding-left:18px;color:var(--muted)}ul.issues li{margin:4px 0}ul.issues b{color:var(--fg);font-weight:500}
+.arch-node{cursor:pointer}.arch-node rect{transition:stroke .2s}.arch-node:hover rect,.arch-node.sel rect{stroke:var(--cyan)}
+.flow{stroke-dasharray:4 6;animation:dash 2.4s linear infinite}@keyframes dash{to{stroke-dashoffset:-20}}
+@media(prefers-reduced-motion:reduce){.flow{animation:none}}
+.figs img{width:100%;border:1px solid var(--line);border-radius:6px;background:#0e1013}
+code,.mono{font-family:var(--mono);font-size:12.5px}pre{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:12px;overflow:auto;font:12px/1.5 var(--mono);color:#cfd6e0}
+.note{font-size:12px;color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+<nav><span class="brand">REWRITE-MoE</span>
+<a href="#overview">Overview</a><a href="#arch">Architecture</a><a href="#lab">Experiments</a><a href="#cl">Continual learning</a><a href="#matrix">Accuracy matrix</a><a href="#alloc">Allocation</a><a href="#guard">Guard</a><a href="#persist">Persistence</a><a href="#figures">Figures</a><a href="#repro">Reproducibility</a></nav>
+<main>
+<section id="overview">
+  <div class="eyebrow">Research observatory</div>
+  <h1>Can a fixed-capacity Mixture of Experts manage its own learning capacity?</h1>
+  <div class="q">Can a fixed-capacity Mixture of Experts autonomously allocate and update expert parameters during sequential learning, retain previously acquired capabilities, and preserve those capabilities across process restarts?</div>
+  <div class="grid g4" id="headline"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Hypotheses, as measured</h3><table id="hyp"></table></div>
+    <div class="card"><h3>Unresolved issues</h3><ul class="issues" id="issues"></ul></div>
+  </div>
+</section>
+
+<section id="arch">
+  <div class="eyebrow">Architecture explorer</div><h2>What the implementation actually does</h2>
+  <p class="lede">Select a component. Descriptions match the code in <span class="mono">src/models.py</span> and <span class="mono">src/train.py</span>; nothing here is aspirational.</p>
+  <div class="grid g2" style="grid-template-columns:1.5fr 1fr">
+    <div class="card"><svg id="archsvg" viewBox="0 0 760 360" width="100%"></svg></div>
+    <div class="card"><h3 id="archTitle">Router</h3><div id="archBody" class="sub" style="font-size:13.5px;color:var(--fg)"></div></div>
+  </div>
+</section>
+
+<section id="lab">
+  <div class="eyebrow">Experiment laboratory</div><h2>Runs and their status</h2>
+  <p class="lede">Status comes from the result files: a run is <span class="pill ok">completed</span> only when all tasks wrote a row and passed checkpoint verification.</p>
+  <div class="controls"><label>Dataset</label><select id="labDataset"></select><label>Method</label><select id="labMethod"></select><label>Seed</label><select id="labSeed"></select></div>
+  <div class="grid g2">
+    <div class="card"><h3>Status</h3><table id="statusTable"></table></div>
+    <div class="card"><h3>Selected run</h3><div id="runDetail"></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Final results, mean ± sd over seeds</h3><table id="resultsTable"></table><div class="note">Forgetting = mean over earlier tasks of (best accuracy − final accuracy), clipped at 0. BWT = final − accuracy right after learning the task.</div></div>
+</section>
+
+<section id="cl">
+  <div class="eyebrow">Continual learning observatory</div><h2>What happens to old tasks when a new one is learned</h2>
+  <div class="controls"><label>Method</label><select id="clMethod"></select><label>Seed</label><select id="clSeed"></select>
+    <label>Training stage</label><input type="range" id="clStage" min="1" max="5" value="5"><span class="mono" id="clStageLbl"></span><button id="clPlay">Play</button></div>
+  <div class="grid g3">
+    <div class="card"><h3>Accuracy on each task</h3><svg id="clAcc" viewBox="0 0 320 220" width="100%"></svg></div>
+    <div class="card"><h3>Expert routing on the new task</h3><svg id="clRoute" viewBox="0 0 320 220" width="100%"></svg></div>
+    <div class="card"><h3>Update-slot ownership</h3><svg id="clSlots" viewBox="0 0 320 220" width="100%"></svg></div>
+  </div>
+</section>
+
+<section id="matrix">
+  <div class="eyebrow">Accuracy matrix</div><h2>Rows: after training task i · Columns: evaluated task j</h2>
+  <div class="controls"><label>Seed</label><select id="mxSeed"></select></div>
+  <div class="grid g2"><div class="card"><h3 id="mxA">moe_replay</h3><svg id="mxSvgA" viewBox="0 0 360 330" width="100%"></svg></div><div class="card"><h3 id="mxB">rewrite_moe</h3><svg id="mxSvgB" viewBox="0 0 360 330" width="100%"></svg></div></div>
+  <div class="note">Same 0–100% colour scale on both. "mean" averages per-cell over the five confirmatory seeds.</div>
+</section>
+
+<section id="alloc">
+  <div class="eyebrow">Allocation observatory</div><h2>The learning capacity is bounded, but its allocation can change</h2>
+  <div class="controls"><label>Method</label><select id="alMethod"></select></div>
+  <div class="grid g2"><div class="card"><h3>Slots per expert over tasks (all seeds)</h3><div id="alCharts" class="grid g3"></div></div>
+  <div class="card"><h3>Reallocation events</h3><table id="alEvents"></table></div></div>
+</section>
+
+<section id="guard">
+  <div class="eyebrow">Transactional guard monitor</div><h2>Every 10 steps, the guard keeps, shrinks or rejects the update</h2>
+  <div class="controls"><label>Method</label><select id="gMethod"></select><label>Seed</label><select id="gSeed"></select></div>
+  <div class="card"><svg id="gSvg" viewBox="0 0 1100 340" width="100%"></svg>
+  <div class="legend"><span><i style="background:var(--amber)"></i>candidate replay loss</span><span><i style="background:var(--cyan)"></i>kept replay loss</span><span><i style="background:var(--muted)"></i>budget = before + 0.02</span><span><i style="background:var(--cyan)"></i>scale 1</span><span><i style="background:var(--amber)"></i>backtracked</span><span><i style="background:var(--red)"></i>rejected</span></div></div>
+  <div class="grid g3" style="margin-top:14px" id="gStats"></div>
+</section>
+
+<section id="persist">
+  <div class="eyebrow">Persistence verification</div><h2>Checkpoint, reload, compare logits</h2>
+  <p class="lede">After every task the checkpoint is reloaded into a new model instance in the same process. After the final task it is also reloaded in a separate Python process and logits on 512 test images are compared.</p>
+  <div class="grid g3" id="pStats"></div>
+  <div class="card" style="margin-top:14px"><table id="pTable"></table></div>
+</section>
+
+<section id="figures">
+  <div class="eyebrow">Scientific results</div><h2>Publication figures</h2>
+  <p class="lede">Generated by <span class="mono">python -m src.figures</span> from the same CSVs. PNG and SVG are in <span class="mono">results/figures/</span>.</p>
+  <div class="grid g2 figs" id="figGrid"></div>
+</section>
+
+<section id="repro">
+  <div class="eyebrow">Reproducibility center</div><h2>Where every number comes from</h2>
+  <div class="grid g2"><div class="card"><h3>Run metadata</h3><table id="reproTable"></table></div>
+  <div class="card"><h3>Reproduce</h3><pre id="reproCmd"></pre><h3 style="margin-top:14px">Configuration</h3><pre id="cfg"></pre></div></div>
+</section>
+</main>
+<script>
+const R = /*__RESULTS__*/null;
+const C = {cyan:'#22d3ee',teal:'#14b8a6',amber:'#f5b84a',red:'#f06470',muted:'#8a93a2',dim:'#5c6472',line:'#232830',fg:'#eef1f5',panel2:'#171b21'};
+const EXP = ['#22d3ee','#14b8a6','#f5b84a','#8a93a2'];
+const MC = {moe_replay:'#8a93a2',rewrite_moe:'#22d3ee',moe_guard:'#14b8a6',moe_allocate:'#f5b84a'};
+const $ = id => document.getElementById(id);
+const pct = (v,d=2) => v==null||isNaN(v)?'—':(v*100).toFixed(d)+'%';
+const J = s => { try { return typeof s==='string'?JSON.parse(s):s } catch(e){ return null } };
+const rows = R.rows.map(r => ({...r, per_task:J(r.per_task_accuracy), cap:J(r.expert_capacity), routes:J(r.expert_route_counts),
+  scales:J(r.accepted_scales)||[], bBefore:J(r.epoch_buffer_loss_before)||[], bCand:J(r.epoch_candidate_buffer_loss)||[], bFinal:J(r.epoch_final_buffer_loss)||[]}));
+const methods = [...new Set(rows.map(r=>r.method))];
+const seeds = [...new Set(rows.map(r=>r.seed))].sort((a,b)=>a-b);
+const runRows = (m,s) => rows.filter(r=>r.method===m&&r.seed===s).sort((a,b)=>a.task_index-b.task_index);
+const S = R.summary;
+const el = (tag, attrs={}, text) => { const e=document.createElementNS('http://www.w3.org/2000/svg',tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; return e; };
+const fill = (sel, opts, val) => { sel.innerHTML = opts.map(o=>`<option value="${o}">${o}</option>`).join(''); if(val!=null) sel.value=val; };
+const ms = (m,k) => S[m]&&S[m][k] ? S[m][k] : null;
+
+// Overview
+(function(){
+  const a=ms('rewrite_moe','average_accuracy'), b=ms('moe_replay','average_accuracy');
+  const fa=ms('rewrite_moe','forgetting_nonnegative'), fb=ms('moe_replay','forgetting_nonnegative');
+  const n = a ? Object.keys(a.seeds).length : 0;
+  const d = (a&&b) ? Object.keys(a.seeds).map(s=>a.seeds[s]-(b.seeds[s]??NaN)) : [];
+  const wins = d.filter(x=>x>0).length;
+  const fresh = rows.filter(r=>r.fresh_process_max_logit_error!=null).map(r=>r.fresh_process_max_logit_error);
+  const cards = [
+    ['rewrite_moe final accuracy', a?`${(a.mean*100).toFixed(2)}<small>% ± ${(a.sd*100).toFixed(2)}</small>`:'—', `${n} seeds · Split-MNIST`],
+    ['moe_replay final accuracy', b?`${(b.mean*100).toFixed(2)}<small>% ± ${(b.sd*100).toFixed(2)}</small>`:'—', 'matched baseline'],
+    ['paired difference', d.length?`${((d.reduce((x,y)=>x+y,0)/d.length)*100).toFixed(2)}<small> pp</small>`:'—', `rewrite_moe ahead on ${wins}/${d.length} seeds`],
+    ['fresh-process restart error', fresh.length?`${Math.max(...fresh).toExponential(1)}`:'—', `max |Δlogit| over ${fresh.length} runs`]];
+  $('headline').innerHTML = cards.map(c=>`<div class="card"><h3>${c[0]}</h3><div class="stat">${c[1]}</div><div class="sub">${c[2]}</div></div>`).join('');
+  const verdicts = R.verdicts || [];
+  $('hyp').innerHTML = '<tr><th>Hypothesis</th><th>Evidence</th><th>Status</th></tr>' + verdicts.map(v=>`<tr><td>${v[0]}</td><td class="sub">${v[1]}</td><td><span class="pill ${v[2]}">${v[3]}</span></td></tr>`).join('');
+  $('issues').innerHTML = (R.issues||[]).map(i=>`<li><b>${i[0]}</b> ${i[1]}</li>`).join('');
+})();
+
+// Architecture
+(function(){
+  const svg=$('archsvg');
+  const info={
+    'Input':['Input','A 28×28 MNIST image, flattened to 784 values. No convolutional encoder is used for MNIST.'],
+    'Router':['Router','Two-layer MLP (784→128→4) with softmax. The top-2 experts are kept and their weights renormalised. A load-balancing auxiliary loss (weight 0.01) is added during training.'],
+    'Experts':['Experts ×4','Each expert is a 784→256→256→10 MLP with GELU. All four experts are computed on every input and the top-2 outputs are mixed, so routing is sparse but compute is dense.'],
+    'Slots':['Update slots','A fixed pool of 16 low-rank pairs (A: 16×784, B: 16×256). Each slot has one owner expert and adds A·x then B to that expert\'s first hidden layer. The pool never grows; parameter count is constant across tasks.'],
+    'Alloc':['Allocation controller','After each task (from task 2), scores experts by 0.5·routing share + 0.5·first-layer gradient norm on 8 batches, then moves one slot from the lowest-scoring expert (keeping ≥1) to the highest. The moved slot keeps its trained A/B values. In rewrite_moe the move is undone if replay loss rises by more than 0.02.'],
+    'Replay':['Replay memory','Reservoir buffer of 1000 examples across all past tasks (≈3.1 MB of float32 images). Mixed 64 replay examples into every batch for all replay methods.'],
+    'Guard':['Transactional guard','Every 10 optimizer steps (v0.4) it compares replay loss before and after. If the rise exceeds 0.02 nats it tries the update at scales ½, ¼ … ⅛₂₅₆ and keeps the largest within budget, else restores the snapshot. It protects the replay sample, not every past example.'],
+    'Ckpt':['Checkpoint','Model, optimizer, replay buffer and RNG state are saved atomically after every task, reloaded into a fresh instance and compared on test logits. After the last task the reload also happens in a separate Python process.'],
+    'Output':['Output','Weighted sum of the two selected experts\' 10-way logits. Labels stay global 0–9 (class-incremental; no task id at test time).']};
+  const nodes=[['Input',20,150,80,50],['Router',130,150,90,50],['Experts',260,95,120,160],['Slots',260,290,120,50],['Alloc',430,290,150,50],['Output',640,150,90,50],['Guard',430,20,150,50],['Replay',620,290,120,50],['Ckpt',20,290,150,50]];
+  const links=[[100,175,130,175],[220,175,260,175],[380,175,640,175],[320,290,320,255],[430,315,380,315],[505,70,380,120],[680,290,560,70]];
+  links.forEach((l,i)=>{svg.appendChild(el('line',{x1:l[0],y1:l[1],x2:l[2],y2:l[3],stroke:i>3?C.dim:C.cyan,'stroke-width':1.4,class:'flow'}))});
+  nodes.forEach(([k,x,y,w,h])=>{
+    const g=el('g',{class:'arch-node'}); g.dataset.k=k;
+    g.appendChild(el('rect',{x,y,width:w,height:h,rx:6,fill:C.panel2,stroke:C.line,'stroke-width':1.4}));
+    if(k==='Experts'){for(let i=0;i<4;i++){g.appendChild(el('rect',{x:x+10,y:y+28+i*31,width:w-20,height:24,rx:3,fill:'none',stroke:EXP[i],'stroke-opacity':.6}));g.appendChild(el('text',{x:x+w/2,y:y+44+i*31,'text-anchor':'middle',fill:C.muted,'font-size':11},'E'+(i+1)))}}
+    g.appendChild(el('text',{x:x+w/2,y:k==='Experts'?y+18:y+h/2+4,'text-anchor':'middle',fill:C.fg,'font-size':12.5,'font-weight':600},info[k][0].replace(' ×4','')));
+    g.addEventListener('click',()=>{document.querySelectorAll('.arch-node').forEach(n=>n.classList.remove('sel'));g.classList.add('sel');$('archTitle').textContent=info[k][0];$('archBody').textContent=info[k][1]});
+    svg.appendChild(g);
+  });
+  svg.querySelector('[data-k="Router"]').dispatchEvent(new Event('click'));
+})();
+
+// Lab
+(function(){
+  const datasets=['split_mnist',...(R.planned||[]).map(p=>p.dataset)].filter((v,i,a)=>a.indexOf(v)===i);
+  fill($('labDataset'),datasets,'split_mnist'); fill($('labMethod'),methods,'rewrite_moe'); fill($('labSeed'),seeds,seeds[0]);
+  const status=(m,s)=>{const rr=runRows(m,s);return rr.length>=5?'completed':rr.length?'incomplete':'not run'};
+  const draw=()=>{
+    const ds=$('labDataset').value;
+    let html='<tr><th>Dataset</th><th>Method</th><th>Seeds</th><th>Status</th></tr>';
+    if(ds==='split_mnist') methods.forEach(m=>{const st=seeds.map(s=>status(m,s));const done=st.filter(x=>x==='completed').length;html+=`<tr><td>split_mnist</td><td>${m}</td><td class="mono">${done}/${seeds.length}</td><td><span class="pill ${done===seeds.length?'ok':'warn'}">${done===seeds.length?'completed':'partial'}</span></td></tr>`});
+    (R.planned||[]).filter(p=>p.dataset===ds).forEach(p=>html+=`<tr><td>${p.dataset}</td><td>${p.methods}</td><td class="mono">${p.seeds}</td><td><span class="pill plan">planned</span></td></tr>`);
+    $('statusTable').innerHTML=html;
+    const rr=runRows($('labMethod').value,+$('labSeed').value);
+    if(ds!=='split_mnist'||!rr.length){$('runDetail').innerHTML='<div class="sub">No completed run for this selection.</div>';return}
+    const last=rr[rr.length-1];
+    $('runDetail').innerHTML=`<table><tr><th>Stage</th><th class="num">New task</th><th class="num">Avg seen</th><th class="num">Slots</th></tr>${rr.map(r=>`<tr><td>after T${r.task_index+1} <span class="sub">(${r.task_classes})</span></td><td class="num">${pct(r.per_task[r.per_task.length-1],1)}</td><td class="num">${pct(r.average_accuracy,1)}</td><td class="num">${r.cap?r.cap.join('·'):'—'}</td></tr>`).join('')}</table><div class="note">Final forgetting ${pct(last.forgetting_nonnegative,2)} · algorithm time ${last.cumulative_train_seconds.toFixed(1)} s · checkpoint ${(last.checkpoint_bytes/1e6).toFixed(2)} MB</div>`;
+  };
+  ['labDataset','labMethod','labSeed'].forEach(i=>$(i).onchange=draw); draw();
+  const order=['moe_replay','rewrite_moe','moe_guard','moe_allocate','replay','derpp','ewc','moe','finetune','frozen'].filter(m=>S[m]);
+  const f=(m,k,sc=100,d=2)=>{const v=ms(m,k);return v?`${(v.mean*sc).toFixed(d)} ± ${(v.sd*sc).toFixed(d)}`:'—'};
+  $('resultsTable').innerHTML='<tr><th>Method</th><th class="num">Final avg acc (%)</th><th class="num">Forgetting (pp)</th><th class="num">BWT (pp)</th><th class="num">Time (s)</th><th class="num">Params</th></tr>'+order.map(m=>`<tr><td>${m}${m==='rewrite_moe'?' <span class="pill ok">proposed</span>':m==='moe_replay'?' <span class="pill">baseline</span>':''}</td><td class="num">${f(m,'average_accuracy')}</td><td class="num">${f(m,'forgetting_nonnegative')}</td><td class="num">${f(m,'backward_transfer')}</td><td class="num">${f(m,'cumulative_train_seconds',1,1)}</td><td class="num">${ms(m,'parameter_count')?Math.round(ms(m,'parameter_count').mean).toLocaleString():'—'}</td></tr>`).join('');
+})();
+
+// Continual learning observatory
+(function(){
+  fill($('clMethod'),methods,'rewrite_moe'); fill($('clSeed'),['mean',...seeds],seeds[0]);
+  const meanRun=(m)=>{const per=seeds.map(s=>runRows(m,s)).filter(r=>r.length>=5);return [0,1,2,3,4].map(t=>{const rs=per.map(p=>p[t]);const pt=rs[0].per_task.map((_,j)=>rs.reduce((a,r)=>a+r.per_task[j],0)/rs.length);const routes=rs[0].routes?rs[0].routes.map((_,j)=>rs.reduce((a,r)=>a+r.routes[j],0)/rs.length):null;return {...rs[0],per_task:pt,routes,cap:per.length===1?rs[0].cap:null}})};
+  let timer=null;
+  const draw=()=>{
+    const m=$('clMethod').value, sv=$('clSeed').value, stage=+$('clStage').value;
+    const rr=sv==='mean'?meanRun(m):runRows(m,+sv); if(!rr.length) return;
+    const r=rr[stage-1]; $('clStageLbl').textContent=`after task ${stage} (${r.task_classes})`;
+    const a=$('clAcc'); a.innerHTML='';
+    [0,25,50,75,100].forEach(v=>{const y=190-v*1.6;a.appendChild(el('line',{x1:30,x2:310,y1:y,y2:y,stroke:C.line}));a.appendChild(el('text',{x:24,y:y+4,'text-anchor':'end',fill:C.dim,'font-size':10},v))});
+    for(let j=0;j<5;j++){const x=42+j*54;const best=j<stage?Math.max(...rr.slice(j,stage).map(q=>q.per_task[j])):null;const v=j<stage?r.per_task[j]:null;
+      if(best!=null) a.appendChild(el('rect',{x,y:190-best*160,width:36,height:best*160,fill:'none',stroke:C.dim,'stroke-dasharray':'3 3'}));
+      if(v!=null){a.appendChild(el('rect',{x,y:190-v*160,width:36,height:v*160,fill:j===stage-1?C.cyan:C.teal,opacity:j===stage-1?1:.75}));a.appendChild(el('text',{x:x+18,y:184-v*160,'text-anchor':'middle',fill:C.fg,'font-size':10},(v*100).toFixed(1)))}
+      a.appendChild(el('text',{x:x+18,y:208,'text-anchor':'middle',fill:j<stage?C.fg:C.dim,'font-size':11},'T'+(j+1)))}
+    a.appendChild(el('text',{x:310,y:14,'text-anchor':'end',fill:C.dim,'font-size':10},'dashed = best so far'));
+    const ro=$('clRoute'); ro.innerHTML='';
+    if(r.routes){const tot=r.routes.reduce((x,y)=>x+y,0)||1;r.routes.forEach((c,i)=>{const w=c/tot*260;ro.appendChild(el('text',{x:10,y:40+i*42,fill:C.muted,'font-size':11},'E'+(i+1)));ro.appendChild(el('rect',{x:40,y:28+i*42,width:260,height:16,fill:C.panel2}));ro.appendChild(el('rect',{x:40,y:28+i*42,width:w,height:16,fill:EXP[i]}));ro.appendChild(el('text',{x:300,y:24+i*42,'text-anchor':'end',fill:C.dim,'font-size':10},(c/tot*100).toFixed(1)+'%'))})}
+    const sl=$('clSlots'); sl.innerHTML='';
+    if(r.cap){let k=0;r.cap.forEach((n,e)=>{for(let i=0;i<n;i++,k++){const col=k%8,row=Math.floor(k/8);sl.appendChild(el('rect',{x:20+col*36,y:30+row*50,width:28,height:38,rx:3,fill:EXP[e],opacity:.85}));sl.appendChild(el('text',{x:34+col*36,y:54+row*50,'text-anchor':'middle',fill:'#0b0d10','font-size':10,'font-weight':600},'E'+(e+1)))}});
+      sl.appendChild(el('text',{x:20,y:160,fill:C.muted,'font-size':11},`budget ${r.cap.reduce((x,y)=>x+y,0)} slots · ${r.cap.join(' / ')}`));
+      sl.appendChild(el('text',{x:20,y:180,fill:C.dim,'font-size':10},r.allocation_moved?(r.allocation_accepted?'one slot moved after this task':'move tried and rolled back'):'no move after this task'));}
+    else sl.appendChild(el('text',{x:20,y:40,fill:C.dim,'font-size':11},sv==='mean'?'Pick one seed to see slot ownership.':'This method has no slot pool.'));
+  };
+  ['clMethod','clSeed','clStage'].forEach(i=>$(i).oninput=draw);
+  $('clPlay').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('clPlay').textContent='Play';return}$('clPlay').textContent='Pause';$('clStage').value=1;draw();timer=setInterval(()=>{const s=$('clStage');if(+s.value>=5){clearInterval(timer);timer=null;$('clPlay').textContent='Play';return}s.value=+s.value+1;draw()},1100)};
+  draw();
+})();
+
+// Matrix
+(function(){
+  fill($('mxSeed'),['mean',...seeds],'mean');
+  const mat=(m,sv)=>{const runs=(sv==='mean'?seeds:[+sv]).map(s=>runRows(m,s)).filter(r=>r.length>=5);if(!runs.length)return null;return [0,1,2,3,4].map(i=>[0,1,2,3,4].map(j=>j>i?null:runs.reduce((a,r)=>a+r[i].per_task[j],0)/runs.length))};
+  const color=v=>{const t=Math.max(0,Math.min(1,v));const a=[23,27,33],b=[34,211,238];return `rgb(${a.map((x,i)=>Math.round(x+(b[i]-x)*t)).join(',')})`};
+  const draw=(svgId,m)=>{const s=$(svgId);s.innerHTML='';const M=mat(m,$('mxSeed').value);if(!M){s.appendChild(el('text',{x:10,y:20,fill:C.dim},'no data'));return}
+    M.forEach((row,i)=>row.forEach((v,j)=>{const x=70+j*56,y=20+i*56;s.appendChild(el('rect',{x,y,width:54,height:54,fill:v==null?'transparent':color(v),stroke:C.line}));if(v!=null)s.appendChild(el('text',{x:x+27,y:y+31,'text-anchor':'middle','font-size':11.5,'font-family':'ui-monospace,monospace',fill:v>.6?'#0b0d10':C.fg},(v*100).toFixed(1)))}));
+    for(let k=0;k<5;k++){s.appendChild(el('text',{x:97+k*56,y:312,'text-anchor':'middle',fill:C.muted,'font-size':11},'T'+(k+1)));s.appendChild(el('text',{x:62,y:51+k*56,'text-anchor':'end',fill:C.muted,'font-size':11},'after T'+(k+1)))}};
+  const go=()=>{draw('mxSvgA','moe_replay');draw('mxSvgB','rewrite_moe')}; $('mxSeed').onchange=go; go();
+})();
+
+// Allocation
+(function(){
+  const am=methods.filter(m=>rows.some(r=>r.method===m&&r.cap)); fill($('alMethod'),am,'rewrite_moe');
+  const draw=()=>{const m=$('alMethod').value;const box=$('alCharts');box.innerHTML='';let ev='<tr><th>Seed</th><th>After</th><th>Move</th><th>Result</th></tr>';
+    seeds.forEach(s=>{const rr=runRows(m,s);if(!rr.length)return;const svg=el('svg',{viewBox:'0 0 160 120',width:'100%'});const W=150,H=96,n=rr.length;
+      for(let e=3;e>=0;e--){let pts=[];rr.forEach((r,t)=>{const cum=r.cap.slice(0,e+1).reduce((a,b)=>a+b,0);pts.push([5+t*(W-10)/(n-1),H-cum/16*H+8])});const base=[...pts].reverse().map(p=>[p[0],H+8]);svg.appendChild(el('polygon',{points:[...pts,...base].map(p=>p.join(',')).join(' '),fill:EXP[e],opacity:.85}))}
+      svg.appendChild(el('line',{x1:5,x2:W-5,y1:8,y2:8,stroke:C.fg,'stroke-dasharray':'3 3','stroke-width':.8}));svg.appendChild(el('text',{x:5,y:118,fill:C.muted,'font-size':10},'seed '+s));
+      const d=document.createElement('div');d.appendChild(svg);box.appendChild(d);
+      rr.forEach((r,t)=>{if(t>0&&r.allocation_moved!=null&&t>0){const prev=rr[t-1].cap,cur=r.cap;const from=prev.findIndex((v,i)=>cur[i]<v),to=prev.findIndex((v,i)=>cur[i]>v);ev+=`<tr><td class="mono">${s}</td><td>T${t+1}</td><td class="mono">${from>=0?`E${from+1}→E${to+1}`:'—'}</td><td>${r.allocation_moved?(r.allocation_accepted?'<span class="pill ok">kept</span>':'<span class="pill warn">rolled back</span>'):'<span class="pill plan">no move</span>'}</td></tr>`}})});
+    $('alEvents').innerHTML=ev};
+  $('alMethod').onchange=draw; draw();
+})();
+
+// Guard
+(function(){
+  const gm=methods.filter(m=>rows.some(r=>r.method===m&&r.scales.length)); fill($('gMethod'),gm,'rewrite_moe'); fill($('gSeed'),seeds,seeds[0]);
+  const draw=()=>{const rr=runRows($('gMethod').value,+$('gSeed').value);const s=$('gSvg');s.innerHTML='';let B=[],Cd=[],F=[],Sc=[],T=[];
+    rr.forEach(r=>{B.push(...r.bBefore);Cd.push(...r.bCand);F.push(...r.bFinal);Sc.push(...r.scales);T.push(...r.scales.map(()=>r.task_index+1))});
+    const n=Sc.length;if(!n){s.appendChild(el('text',{x:10,y:20,fill:C.dim},'no guarded transactions'));return}
+    const mx=Math.max(...Cd,...B.map(b=>b+.02))*1.05,X=i=>50+i*(1040/n),Y=v=>220-v/mx*200;
+    [0,.25,.5,.75,1].forEach(f=>{const v=f*mx;s.appendChild(el('line',{x1:50,x2:1090,y1:Y(v),y2:Y(v),stroke:C.line}));s.appendChild(el('text',{x:44,y:Y(v)+4,'text-anchor':'end',fill:C.dim,'font-size':10},v.toFixed(2)))});
+    const path=(arr,col,w,dash)=>s.appendChild(el('path',{d:arr.map((v,i)=>(i?'L':'M')+X(i+.5)+','+Y(v)).join(''),fill:'none',stroke:col,'stroke-width':w,'stroke-dasharray':dash||''}));
+    path(B.map(b=>b+.02),C.muted,1,'4 3');path(Cd,C.amber,1.2);path(F,C.cyan,1.8);
+    Sc.forEach((v,i)=>s.appendChild(el('rect',{x:X(i)+.5,y:330-v*90,width:Math.max(1,1040/n-1),height:Math.max(v*90,v===0?90:0),fill:v===1?C.cyan:v>0?C.amber:C.red,opacity:v===0?.35:.85})));
+    [...new Set(T)].forEach(t=>{const i=T.indexOf(t);s.appendChild(el('line',{x1:X(i),x2:X(i),y1:10,y2:330,stroke:C.dim}));s.appendChild(el('text',{x:X(i)+4,y:22,fill:C.muted,'font-size':11},'T'+t))});
+    s.appendChild(el('text',{x:44,y:290,'text-anchor':'end',fill:C.dim,'font-size':10},'scale'));
+    const full=Sc.filter(v=>v===1).length,bt=Sc.filter(v=>v>0&&v<1).length,rej=Sc.filter(v=>v===0).length;
+    $('gStats').innerHTML=[['Full updates kept',full],['Backtracked',bt],['Rejected',rej]].map(c=>`<div class="card"><h3>${c[0]}</h3><div class="stat">${c[1]}<small> / ${n}</small></div></div>`).join('')};
+  $('gMethod').onchange=draw;$('gSeed').onchange=draw;draw();
+})();
+
+// Persistence
+(function(){
+  const fr=rows.filter(r=>r.fresh_process_max_logit_error!=null),ip=rows.filter(r=>r.restart_max_logit_error!=null);
+  const mxf=fr.length?Math.max(...fr.map(r=>r.fresh_process_max_logit_error)):null,mxi=ip.length?Math.max(...ip.map(r=>r.restart_max_logit_error)):null;
+  $('pStats').innerHTML=[['In-process reloads',`${ip.length}`,`max |Δlogit| ${mxi==null?'—':mxi.toExponential(1)} · tolerance 1e-6, run fails above it`],['Fresh-process reloads',`${fr.length}`,`max |Δlogit| ${mxf==null?'—':mxf.toExponential(1)}`],['Checkpoint (rewrite_moe)',ms('rewrite_moe','checkpoint_bytes')?(ms('rewrite_moe','checkpoint_bytes').mean/1e6).toFixed(2)+'<small> MB</small>':'—','model + optimizer + replay buffer + RNG']].map(c=>`<div class="card"><h3>${c[0]}</h3><div class="stat">${c[1]}</div><div class="sub">${c[2]}</div></div>`).join('');
+  $('pTable').innerHTML='<tr><th>Method</th><th>Seed</th><th class="num">Fresh-process max |Δlogit|</th><th class="num">Checkpoint MB</th><th class="num">Replay MB</th><th class="num">Optimizer MB</th></tr>'+fr.map(r=>`<tr><td>${r.method}</td><td class="mono">${r.seed}</td><td class="num">${r.fresh_process_max_logit_error.toExponential(2)}</td><td class="num">${(r.checkpoint_bytes/1e6).toFixed(2)}</td><td class="num">${(r.replay_buffer_bytes/1e6).toFixed(2)}</td><td class="num">${r.optimizer_state_bytes!=null?(r.optimizer_state_bytes/1e6).toFixed(2):'—'}</td></tr>`).join('');
+})();
+
+// Figures + repro
+(function(){
+  const figs=[['fig1_architecture','Architecture'],['fig2_timeline','Sequential learning timeline'],['fig3_accuracy_matrices','Accuracy matrices'],['fig4_accuracy_progression','Accuracy progression'],['fig5_forgetting','Forgetting'],['fig6_allocation','Slot allocation'],['fig7_guard','Guard diagnostics'],['fig8_persistence','Persistence'],['fig9_resources','Resources']];
+  $('figGrid').innerHTML=figs.map(f=>`<div><img loading="lazy" src="${R.figure_base}${f[0]}.png" alt="${f[1]}"><div class="sub" style="margin-top:6px">${f[1]} · <a href="${R.figure_base}${f[0]}.svg">SVG</a></div></div>`).join('');
+  const m=(R.runs||[])[0]||{};
+  const items=[['Git commit',(m.git_commit||'—').slice(0,12)],['Dataset',m.dataset],['Seeds',(m.seeds||[]).join(', ')],['Methods',(R.runs||[]).flatMap(r=>r.methods).join(', ')],['Device',m.device+(m.gpu_name?' · '+m.gpu_name:'')],['Python',m.python],['PyTorch',m.torch],['torchvision',m.torchvision],['Platform',m.platform],['Config SHA-256',(m.config_sha256||'').slice(0,16)+'…'],['Artifacts','results/split_mnist_v04/*/metrics.csv']];
+  $('reproTable').innerHTML=items.map(i=>`<tr><td class="sub">${i[0]}</td><td class="mono">${i[1]??'—'}</td></tr>`).join('');
+  $('reproCmd').textContent=R.reproduce||'';
+  $('cfg').textContent=JSON.stringify(m.config||{},null,2);
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # REWRITE-MoE
 
+> v0.4.0: Task 4 fix, 5-seed Split-MNIST results, figures, dashboard and technical report live under [`project/`](project/README.md).
+
 **Research code status: experimental implementation; scientific hypothesis not yet validated.**
 
 REWRITE-MoE tests whether a fixed-capacity Mixture of Experts (MoE) can learn sequential tasks while reallocating a fixed pool of low-rank plasticity slots, protecting previous capabilities with a transactional update guard, and persisting learned parameters across process restarts.

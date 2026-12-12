@@ -2,6 +2,36 @@
 
 **Research code status: implemented experimental system; scientific hypothesis unvalidated.** This repository tests whether a fixed-parameter Mixture of Experts can learn sequential tasks while autonomously reallocating a fixed pool of low-rank plasticity slots, protecting stored examples with a transactional update guard, and persisting the learned state across process restarts.
 
+## v0.4.0 results (Split-MNIST, 5 seeds, real data)
+
+| Method | Final avg. accuracy | Forgetting |
+|---|---:|---:|
+| moe_replay (matched baseline) | 91.28 ± 0.84% | 9.73 ± 1.10 pp |
+| rewrite_moe (proposed) | 90.97 ± 1.09% | 10.05 ± 1.30 pp |
+| moe_guard | 91.25 ± 0.63% | 9.69 ± 0.76 pp |
+| moe_allocate | 90.97 ± 0.95% | 10.10 ± 1.31 pp |
+| DER++ | 94.59 ± 0.33% | 4.37 ± 0.50 pp |
+
+The primary hypothesis is **not supported** on Split-MNIST: rewrite_moe is −0.32 pp vs moe_replay (sd 0.85, better on 3/5 seeds). Capacity stays fixed and all 50 fresh-process reloads reproduce logits exactly. Full write-up: [`paper/REWRITE-MoE_technical_report.md`](paper/REWRITE-MoE_technical_report.md). Interactive results: open [`dashboard/index.html`](dashboard/index.html) in a browser (no server needed). Figures: `results/figures/`.
+
+### Reproduce
+
+```bash
+pip install -r requirements.txt && python -m pytest -q
+python -m src.benchmark --methods moe_replay,rewrite_moe,moe_guard,moe_allocate,frozen \
+  --seeds 17,23,41,59,71 --out-dir results/split_mnist_v04/primary
+python -m src.benchmark --methods finetune,replay,ewc,moe,derpp \
+  --seeds 17,23,41,59,71 --out-dir results/split_mnist_v04/baselines
+python -m src.figures results/split_mnist_v04/*/metrics.csv --out results/figures
+python -m src.build_dashboard results/figures/results.json
+```
+
+About 20 minutes on a 4-core CPU; no GPU needed. On Kaggle, data goes to `/kaggle/working/data` automatically (`/kaggle/input` is read-only).
+
+### Results schema
+
+`results/figures/results.json` (`schema: rewrite-moe-results/1`) holds `summary` (per method: mean, sd and per-seed values of final metrics), `rows` (one row per method × seed × task, copied from `metrics.csv`) and `runs` (`run_metadata.json` of each run). JSON-encoded columns: `per_task_accuracy`, `expert_capacity`, `expert_route_counts`, `accepted_scales`, `guard_reasons`, `epoch_*` (one value per guard transaction).
+
 ## Research hypothesis
 
 Can a fixed-capacity MoE improve the accuracy/forgetting trade-off in sequential learning by reallocating a fixed pool of expert-specific low-rank update slots according to routing demand and gradient signal, while rejecting reallocations that damage a finite replay-memory probe?

@@ -10,3 +10,10 @@
 ## v0.3.1 diagnostic fields
 
 The benchmark records `prebuffer_train_*` and `prebuffer_test_*` fields immediately after task optimization and before replay-buffer insertion and expert reallocation. These are diagnostic measurements, not additional training or a change to the learning algorithm.
+
+
+# Validation record for 0.4.0
+
+- Unit tests: 18 passed (PyTorch 2.15 CPU), including the real-MNIST Task 4 regression test.
+- Confirmatory Split-MNIST: 10 methods × 5 seeds (17, 23, 41, 59, 71) completed, 250 task rows; every in-process and all 50 fresh-process reloads gave max |Δlogit| = 0.
+- Raw outputs: `results/split_mnist_v04/{primary,baselines}/metrics.csv` and `run_metadata.json`.
